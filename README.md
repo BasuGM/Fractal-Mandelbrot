@@ -73,7 +73,7 @@ flowchart TD
 - **Quality.** The scheduler adjusts resolution and iteration budget separately. Full-detail device pixel ratio is capped at 2 for Studio and 1.5 for previews.
 - **Scheduling.** Pause refines the frozen frame before drawing stops. Hidden tabs and offscreen canvases suspend draws and the playback clock. Camera updates run outside React, and active diagnostics publish about four times per second.
 
-[Fragment shaders](src/engine/shaders.ts) · [WebGL backend](src/engine/backend.ts) · [Render scheduler](src/engine/renderer.ts)
+[Rendering guide](docs/rendering.md) · [Fragment shaders](src/engine/shaders.ts) · [WebGL backend](src/engine/backend.ts) · [Render scheduler](src/engine/renderer.ts)
 
 ## Performance on Apple M1
 
