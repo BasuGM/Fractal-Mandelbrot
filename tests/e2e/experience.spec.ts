@@ -18,8 +18,12 @@ test("landing, persistent appearance, explorer controls and palette", async ({
   await page.getByRole("button", { name: "light", exact: true }).click();
   await page.reload();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
-  await page.getByText("Explore the infinite").click();
-  const c = page.locator("canvas");
+  await page.getByRole("link", { name: "Explore the infinite" }).click();
+  await expect(page).toHaveURL("/explore");
+  const c = page
+    .getByRole("main")
+    .filter({ has: page.getByRole("heading", { name: "Fractal Studio" }) })
+    .getByTestId("fractal-canvas");
   await ready(c);
   await expect(
     page.getByRole("button", { name: "Play continuous zoom" }),
