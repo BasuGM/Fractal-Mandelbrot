@@ -89,7 +89,7 @@ Headed Chrome on an 8 GB MacBook Air M1 measured **59.8–60.0 FPS during descen
 - **Quiet typography.** A compact Geist heading gives the workspace a clear title and leaves the artwork room. Geist Mono handles coordinates in saved views.
 - **Translucent controls.** The rounded dock borrows from macOS materials and keeps playback and diagnostics together.
 
-Light, Dark, and System appearance change the interface independently of the fractal palette. Playback starts on request. Reduced motion disables CSS animations and transitions. [Design styles](src/app/globals.css)
+Light, Dark, and System appearance change the interface independently of the fractal palette. Playback starts on request. Reduced motion disables CSS animations and transitions. [Apple-inspired UI design guide](docs/apple-inspired-ui.md)
 
 ## Roadmap
 
