@@ -1,0 +1,26 @@
+{
+  "interior": "#03080e",
+  "palettes": {
+    "Glacier": ["#02050b", "#071321", "#123047", "#1c5162", "#70b7bc", "#e5e5c9", "#b8864d", "#293742"],
+    "Solar": ["#090912", "#301328", "#76313e", "#c35c3b", "#ffad62", "#fff0bd", "#70354e", "#171529"],
+    "Aurora": ["#08091b", "#1c173a", "#3b3766", "#4f6790", "#49adb0", "#b4edcc", "#53577f", "#151d38"]
+  },
+  "views": {
+    "hero": {
+      "camera": { "re": "-0.7618", "im": "-0.0847596", "width": "0.0025" },
+      "iterations": 300, "palette": "Glacier", "frequency": 2.85, "offset": 0.5
+    },
+    "overview": {
+      "camera": { "re": "-0.6", "im": "0", "width": "3.4" },
+      "iterations": 160, "palette": "Glacier", "frequency": 0.8, "offset": 0
+    },
+    "seahorse": {
+      "camera": { "re": "-0.7453", "im": "0.1127", "width": "0.007" },
+      "iterations": 240, "palette": "Aurora", "frequency": 1.15, "offset": 0.08
+    },
+    "miniature": {
+      "camera": { "re": "-1.941", "im": "0", "width": "0.004" },
+      "iterations": 320, "palette": "Solar", "frequency": 1.45, "offset": 0.05
+    }
+  }
+}
