@@ -1,5 +1,7 @@
 import artwork from "../../public/art/presets.json";
-import { activeView, defaultView, palettes } from "./view";
+import orbits from "./zoom-orbits.json";
+import { galleryZoom } from "../engine/tour";
+import { activeView, defaultView, palettes, type View } from "./view";
 function preset(key: keyof typeof artwork.views) {
   const { camera, iterations, palette, frequency, offset } = artwork.views[key];
   return activeView({
@@ -37,3 +39,26 @@ export const destinations = [
     view: preset("miniature"),
   },
 ];
+
+export function findGalleryDestination(camera: View["camera"]) {
+  return destinations.find(
+    ({ view }) =>
+      Number(view.camera.re) === Number(camera.re) &&
+      Number(view.camera.im) === Number(camera.im) &&
+      Number(view.camera.width) === Number(camera.width),
+  );
+}
+
+export function destinationZoom(
+  destination: (typeof destinations)[number],
+  view: View,
+) {
+  switch (destination.image) {
+    case "seahorse-valley":
+      return galleryZoom(view, orbits.seahorse, 5e-7);
+    case "miniature":
+      return galleryZoom(view, orbits.miniature, 4e-7);
+    default:
+      return galleryZoom(view);
+  }
+}

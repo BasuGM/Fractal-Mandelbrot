@@ -90,7 +90,7 @@ export function fromURL(params: URLSearchParams): {
     return {
       view: defaultView,
       error:
-        "This view contains an invalid or unsupported configuration. Showing the overview.",
+        "This view contains an invalid or unsupported configuration. Opening continuous zoom.",
     };
   }
 }

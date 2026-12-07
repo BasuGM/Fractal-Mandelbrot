@@ -167,7 +167,22 @@ async function gesture(kind) {
 }
 
 try {
-  await page.goto(origin + "/explore");
+  await page.goto(origin + "/gallery");
+  const overview = await page
+    .getByRole("link")
+    .filter({
+      has: page.getByRole("heading", {
+        name: "Mandelbrot overview",
+        exact: true,
+      }),
+    })
+    .getAttribute("href");
+  const manual = new URL(overview, origin);
+  const configuration = JSON.parse(manual.searchParams.get("view"));
+  configuration.camera = { re: "-0.65", im: "0", width: "3.6" };
+  configuration.iterations = 240;
+  manual.searchParams.set("view", JSON.stringify(configuration));
+  await page.goto(manual.href);
   await ready();
   await delay(500);
   report.adapter = await canvas.evaluate((element) => {

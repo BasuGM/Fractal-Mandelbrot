@@ -1,5 +1,11 @@
 import { test, expect } from "@playwright/test";
-import { vertexSource, mandelbrotKernel } from "../../src/engine/shaders";
+import {
+  vertexSource,
+  mandelbrotKernel,
+  perturbationKernel,
+} from "../../src/engine/shaders";
+import { orbitBudget, referenceOrbit } from "../../src/engine/orbit";
+import { defaultView, viewLink } from "../../src/config/view";
 import { escapeTime } from "../../src/engine/math";
 import type { Surface } from "../../src/components/canvas";
 test("GPU kernel agrees with stable reference fixtures", async ({ page }) => {
@@ -64,10 +70,92 @@ test("GPU kernel agrees with stable reference fixtures", async ({ page }) => {
       expect(Math.abs(results[i].smooth - ref.smooth)).toBeLessThan(0.015);
   });
 });
-test("resize, idle scheduler, context restoration and camera uniforms", async ({
+test("the periodic-orbit GPU pass agrees with a 160-bit direct orbit", async ({
   page,
 }) => {
   await page.goto("/explore");
+  const points = [
+    { re: "-0.000031", im: "0.999989" },
+    { re: "0.000011", im: "1.000023" },
+    { re: "0.000028", im: "0.999996" },
+    { re: "-2.3e-11", im: "0.999999999986" },
+    { re: "3.4e-11", im: "1.000000000032" },
+    { re: "1.5e-11", im: "0.999999999971" },
+    { re: "0", im: "1" },
+  ];
+  const actual = await page.evaluate(
+    ({ vertexSource, perturbationKernel, points, budget }) => {
+      const canvas = document.createElement("canvas");
+      canvas.width = canvas.height = 1;
+      const gl = canvas.getContext("webgl2", { antialias: false })!;
+      const program = gl.createProgram()!;
+      const fragment = `#version 300 es
+precision highp float;
+precision highp int;
+uniform vec2 delta;
+uniform int budget;
+out vec4 color;
+${perturbationKernel}
+void main(){
+  vec2 r=escapePerturbed(delta,budget);
+  int n=int(r.x), s=int(round(r.y*128.0));
+  color=vec4(float(n>>8),float(n&255),float(s>>8),float(s&255))/255.0;
+}`;
+      for (const [type, source] of [
+        [gl.VERTEX_SHADER, vertexSource],
+        [gl.FRAGMENT_SHADER, fragment],
+      ] as const) {
+        const shader = gl.createShader(type)!;
+        gl.shaderSource(shader, source);
+        gl.compileShader(shader);
+        if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS))
+          throw new Error(
+            gl.getShaderInfoLog(shader) ?? "Shader compilation failed",
+          );
+        gl.attachShader(program, shader);
+        gl.deleteShader(shader);
+      }
+      gl.linkProgram(program);
+      if (!gl.getProgramParameter(program, gl.LINK_STATUS))
+        throw new Error(gl.getProgramInfoLog(program) ?? "Program link failed");
+      gl.useProgram(program);
+      gl.disable(gl.DITHER);
+      gl.uniform1i(gl.getUniformLocation(program, "budget"), budget);
+      const delta = gl.getUniformLocation(program, "delta");
+      const pixel = new Uint8Array(4);
+      const samples = points.map(({ re, im }) => {
+        gl.uniform2f(delta, Number(re), Number(im) - 1);
+        gl.drawArrays(gl.TRIANGLES, 0, 3);
+        gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
+        return {
+          escaped: (pixel[0] << 8) + pixel[1],
+          smooth: ((pixel[2] << 8) + pixel[3]) / 128,
+        };
+      });
+      gl.deleteProgram(program);
+      return samples;
+    },
+    {
+      points,
+      vertexSource,
+      perturbationKernel,
+      budget: orbitBudget,
+    },
+  );
+  points.forEach(({ re, im }, i) => {
+    const { escaped, data } = referenceOrbit(re, im, orbitBudget);
+    expect(actual[i].escaped, `${re} + ${im}i`).toBe(escaped);
+    if (escaped) {
+      const magnitude = Math.hypot(data[escaped * 2], data[escaped * 2 + 1]);
+      const smooth = escaped + 1 - Math.log2(Math.log(magnitude));
+      expect(Math.abs(actual[i].smooth - smooth)).toBeLessThan(0.04);
+    }
+  });
+});
+test("resize, idle scheduler, context restoration and camera uniforms", async ({
+  page,
+}) => {
+  await page.goto(viewLink(defaultView));
   const c = page.locator("canvas");
   await expect(c).toHaveAttribute("data-status", "ready");
   await page.getByRole("button", { name: "Zoom in", exact: true }).click();
@@ -114,7 +202,7 @@ test("palette updates reuse the program and unmount disposes it", async ({
       del.call(this, p);
     };
   });
-  await page.goto("/explore");
+  await page.goto(viewLink(defaultView));
   const c = page.locator("canvas");
   await expect(c).toHaveAttribute("data-status", "ready");
   const counters = () =>

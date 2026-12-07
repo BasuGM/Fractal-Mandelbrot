@@ -1,6 +1,6 @@
 # Fractal
 
-**Infinity, beautifully explored.** A browser-local Mandelbrot atlas built with Next.js App Router, TypeScript and WebGL 2. Phase 1 provides a live landing page, an interactive explorer and three reproducible gallery destinations.
+**Infinity, beautifully explored.** A browser-local Mandelbrot atlas built with Next.js App Router, TypeScript and WebGL 2. Play a continuous inward zoom in Studio or from any of the gallery’s three saved views.
 
 ## Run locally
 
@@ -11,7 +11,9 @@ npm ci
 npm run dev
 ```
 
-Open [the local app](http://localhost:3000). The explorer lives at `/explore` and the gallery at `/gallery`. Drag to pan, scroll to zoom around the pointer, or use two fingers to pan and zoom around their midpoint. With the canvas focused, use the arrow keys, plus, minus and R. Reset restores the camera of the opened destination. Use the pulse button to open rendering diagnostics.
+Open [the local app](http://localhost:3000) and select **Explore the infinite**. Studio opens on fractal detail. Select **Play continuous zoom** or press Space while the canvas has focus. Use Pause to hold the view and Resume to continue from the same point. Switching tabs suspends playback. The pulse button opens rendering diagnostics.
+
+Each destination in `/gallery` opens at its saved framing and palette with the same Play, Pause, and Resume control. Playback descends from there into a repeating region within that chart. Other valid version 1 shared views support drag to pan, scroll or pinch to zoom, and R to restore the saved camera.
 
 ## Commands
 
@@ -40,8 +42,8 @@ npm run test:e2e
 
 - **Routes and presentation.** `src/app/` composes the landing, gallery and explorer. Local Geist fonts, semantic theme tokens and CSS handle typography, spacing, appearance and responsive layouts. The shadcn-style button and Radix tooltip, popover and modal primitives live in `src/components/ui/`. Zustand manages the appearance preference. System appearance follows OS changes. Local storage persists the selection.
 - **Mathematics and camera.** `src/engine/math.ts` provides the CPU reference. `camera.ts` owns the coordinate transforms. `input.ts` translates captured pointer, pinch, wheel and keyboard input into camera operations.
-- **GPU backend.** `shaders.ts` contains a shared escape-time kernel. `backend.ts` compiles one program per context, draws one fullscreen triangle using vertex IDs, caches uniform locations and uploads gradient stops when the palette changes. Program and optional timer-query resources have explicit disposal. Context restoration rebuilds them from the retained view.
-- **Scheduling.** `renderer.ts` owns the live camera, viewport, interaction state and draw scheduling. A pending animation frame coalesces invalidations. Input triggers a reduced-resolution pass with a proportional iteration budget in automatic mode. Slow active frame intervals lower quality in discrete steps. After 140 ms without input a full-detail pass runs and rendering sleeps. The full-detail DPR cap is 2 for Studio and 1.5 for previews. Resizing, DPR changes, visibility and intersection events invalidate the view. The UI receives metrics at most five times per second during interaction and once on settlement.
+- **GPU backend.** `backend.ts` draws a fullscreen triangle with a float32 shader for shared views or a perturbation shader for continuous playback. The playback shader uses the exact periodic orbit at `c = i` or precomputed periodic orbits for Seahorse Valley and Miniature Mandelbrot. It evaluates two aligned samples only during handoffs and the brief transition from direct rendering to perturbation. It allocates no textures or history buffers.
+- **Scheduling.** `renderer.ts` owns the live camera, viewport and animation frame. Slow frames lower internal resolution and iteration budget in separate steps. Still views refine progressively and then stop drawing. The full-detail DPR cap is 2 for Studio and 1.5 for previews. Hidden tabs and offscreen canvases suspend drawing and freeze the playback clock. Active metrics publish about four times per second, with immediate playback state updates.
 - **Integration.** `src/components/canvas.tsx` connects the independent engine to a DOM canvas and cleans up the renderer and input listeners on unmount. Frame-by-frame camera changes stay outside React. A read-only `canvas.fractalDiagnostics()` snapshot supports the benchmark. The debug GPU fixture readback exists only in the tests.
 - **Shared views.** `src/config/view.ts` defines the versioned Zod model. `public/art/presets.json` contains the verified asset cameras and palettes used by live views and the CPU fallback generator. Each gallery link carries the full URL-encoded view.
 
@@ -51,13 +53,15 @@ Start with z₀ = 0. Count updates from 1 and declare escape only when the squar
 
 Camera scale is the horizontal complex-plane width. Height is width × viewport height / viewport width. Magnification is 3.6 divided by the visible width. Input coordinates are top-left CSS pixels. Positive imaginary values point upward. Fragment coordinates are bottom-left pixel centers. Reopening a view preserves its center and horizontal span as the surrounding vertical framing adapts to the viewport.
 
-Camera numbers serialize as decimal strings with their original spelling. Interactive calculations use JavaScript binary64 and the shader uses high-precision GLSL floats. Phase 1 accepts center coordinates between −4 and 4, widths from 0.0005 to 12 and iteration budgets from 8 to 2048. Interactive navigation clamps to these bounds. Floating-point precision and finite budgets can change individual pixels near sensitive boundaries.
+Camera numbers in saved views serialize as decimal strings with their original spelling. Manual and version 1 URL views support widths from 0.0005 to 12, center coordinates between −4 and 4, and iteration budgets from 8 to 2048.
+
+Near `c = i` the orbit lands on a period-two cycle with multiplier `4 + 4i`. Eight repeats give the same orientation and a scale difference of 2²⁰. The continuous zoom uses that local self-similarity to match position, scale, and color across each handoff. After the blend the shader samples the incoming section alone. The overview descends into this same region. Seahorse Valley and Miniature Mandelbrot each use a separate landmark, with the rotation and scale for each handoff derived from that landmark’s periodic orbit. The gallery orbit samples are computed in advance and uploaded once as shader uniforms.
 
 The unit tests use an absolute tolerance of 1e−12 in the complex plane for repeated anchored zooms inside the navigable bounds, including moving pinch midpoints. Round-trip screen error must stay below 1e−8 CSS pixels. The browser suite compiles the production iteration kernel in a diagnostic shader and reads a single pixel per fixture. It requires exact escape counts for selected stable orbits and a smooth-count error below 0.015, including 1/256 readback quantization.
 
 ## Compatibility and recovery
 
-Version 1 is the only active configuration version. The parser bounds input size and validates type, scale, center, precision, iteration budget and palette before GPU initialization. Invalid URLs open the default view with a recovery link. Julia constants have a reserved schema representation and require a future rendering backend. For a future version, keep the original schema, migrate valid older data explicitly and validate the migrated result before rendering. Unknown versions produce a recoverable error.
+Version 1 is the only active configuration version. The parser bounds input size and validates type, scale, center, precision, iteration budget and palette before GPU initialization. Invalid URLs open continuous zoom with a recovery link. Julia constants have a reserved schema representation and require a future rendering backend. For a future version, keep the original schema, migrate valid older data explicitly and validate the migrated result before rendering. Unknown versions produce a recoverable error.
 
 The landing and gallery retain mathematically generated fallback artwork during initialization, context loss or WebGL failure. Studio explains failures and allows retry. The WebGL timer query is optional. Diagnostics distinguish frame interval, CPU submission time and asynchronous GPU execution time. An empty GPU measurement means a valid sample is unavailable. Idle rendering has no active FPS.
 
@@ -65,7 +69,7 @@ The landing and gallery retain mathematically generated fallback artwork during 
 
 The baseline device is the passively cooled Apple M1 MacBook Air with 8 GB unified memory. The ordinary-exploration target is approximately 60 FPS. The benchmark records the actual GPU, effective resolution, iteration budget and frame-interval distribution, including idle and hidden-tab checks. See [benchmark procedures and results](docs/benchmarks.md).
 
-The current renderer supports standard-precision Mandelbrot exploration. The initial gallery checks three configurations. Full Studio tools, advanced precision, collections, export and cinematic playback are later phases. Screenshot appearance can vary slightly across GPUs and display densities. Hardware acceleration and GPU timer queries depend on the browser and its settings.
+Continuous playback simulates an endless descent using a bounded range of scales around each chart’s self-similar region. Arbitrary deep-zoom destinations, collections and export are outside the current Studio feature set. Screenshot appearance can vary slightly across GPUs and display densities. Hardware acceleration and GPU timer queries depend on the browser and its settings.
 
 ## GitHub Actions
 

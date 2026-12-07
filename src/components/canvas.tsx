@@ -1,27 +1,30 @@
 "use client";
-import { useEffect, useRef, useState, type RefObject } from "react";
+import { memo, useEffect, useRef, useState, type RefObject } from "react";
 import {
   Renderer,
   type Diagnostics,
   type RenderState,
 } from "@/engine/renderer";
+import { defaultZoom, type ZoomRoute } from "@/engine/tour";
 import { bindNavigation } from "@/engine/input";
 import type { View } from "@/config/view";
 export type Surface = HTMLCanvasElement & {
   fractalDiagnostics?: () => Diagnostics;
 };
-export function FractalCanvas({
+export const FractalCanvas = memo(function FractalCanvas({
   view,
   label,
   poster,
-  interactive = false,
+  mode,
+  route,
   engineRef,
   onUpdate,
 }: {
   view: View;
   label: string;
   poster?: string;
-  interactive?: boolean;
+  mode?: "manual" | "continuous";
+  route?: ZoomRoute;
   engineRef?: RefObject<Renderer | null>;
   onUpdate?: (v: View, d: Diagnostics) => void;
 }) {
@@ -42,25 +45,27 @@ export function FractalCanvas({
         },
         update: (v, d) => onUpdate?.(v, d),
       },
-      interactive ? 2 : 1.5,
+      mode ? 2 : 1.5,
+      mode === "continuous" ? (route ?? defaultZoom) : undefined,
     );
     canvas.fractalDiagnostics = () => ({ ...renderer.diagnostics });
     if (engineRef) engineRef.current = renderer;
-    const unbind = interactive
-      ? bindNavigation(canvas, renderer, () =>
-          renderer.setView({ ...renderer.view, camera: view.camera }),
-        )
-      : undefined;
+    const unbind =
+      mode === "manual"
+        ? bindNavigation(canvas, renderer, () =>
+            renderer.setView({ ...renderer.view, camera: view.camera }),
+          )
+        : undefined;
     return () => {
       unbind?.();
       renderer.dispose();
       delete canvas.fractalDiagnostics;
       if (engineRef) engineRef.current = null;
     };
-  }, [view, attempt, interactive, engineRef, onUpdate]);
+  }, [view, attempt, mode, route, engineRef, onUpdate]);
   return (
     <div
-      className={"surface " + (interactive ? "interactive" : "")}
+      className={"surface " + (mode === "manual" ? "interactive" : "")}
       style={
         poster
           ? {
@@ -73,12 +78,27 @@ export function FractalCanvas({
         ref={ref}
         data-testid="fractal-canvas"
         data-status={status}
-        tabIndex={interactive ? 0 : undefined}
+        tabIndex={mode ? 0 : undefined}
+        onKeyDown={
+          mode === "continuous"
+            ? (event) => {
+                if (
+                  event.code !== "Space" ||
+                  event.altKey ||
+                  event.ctrlKey ||
+                  event.metaKey
+                )
+                  return;
+                event.preventDefault();
+                if (!event.repeat) engineRef?.current?.toggleTour();
+              }
+            : undefined
+        }
         role="img"
         aria-label={label}
         style={{ opacity: status === "ready" ? 1 : 0 }}
       />
-      {interactive && status !== "ready" && (
+      {mode && status !== "ready" && (
         <div className="canvas-message" role="status">
           {status === "initializing" ? (
             "Preparing the Mandelbrot set…"
@@ -98,4 +118,4 @@ export function FractalCanvas({
       )}
     </div>
   );
-}
+});

@@ -31,11 +31,14 @@ export function transform(
   to: Point,
   factor: number,
 ): Camera {
-  const anchor = toComplex(camera, from, v);
+  const previousWidth = Number(camera.width);
   const width = Math.min(
     MAX_WIDTH,
-    Math.max(MIN_WIDTH, Number(camera.width) / factor),
+    Math.max(MIN_WIDTH, previousWidth / factor),
   );
+  if (width === previousWidth && from.x === to.x && from.y === to.y)
+    return camera;
+  const anchor = toComplex(camera, from, v);
   const step = width / v.width;
   const clamp = (x: number) => String(Math.min(4, Math.max(-4, x)));
   return {

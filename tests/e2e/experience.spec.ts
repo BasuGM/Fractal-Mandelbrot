@@ -1,6 +1,6 @@
 import { test, expect, type Locator } from "@playwright/test";
 import { destinations } from "../../src/config/destinations";
-import { deserialize } from "../../src/config/view";
+import { defaultView, deserialize, viewLink } from "../../src/config/view";
 import type { Surface } from "../../src/components/canvas";
 const ready = async (canvas: Locator) =>
   expect(canvas).toHaveAttribute("data-status", "ready");
@@ -20,6 +20,12 @@ test("landing, persistent appearance, explorer controls and palette", async ({
   await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
   await page.getByText("Explore the infinite").click();
   const c = page.locator("canvas");
+  await ready(c);
+  await expect(
+    page.getByRole("button", { name: "Play continuous zoom" }),
+  ).toBeEnabled();
+  await expect(page.getByRole("button", { name: "Zoom in" })).toHaveCount(0);
+  await page.goto(viewLink(defaultView));
   await ready(c);
   const coord = page.getByTestId("coordinate");
   const origin = await coord.innerText();
@@ -52,6 +58,7 @@ test("gallery links reproduce the rendered source view", async ({ page }) => {
     await tile.scrollIntoViewIfNeeded();
     await ready(tile.locator("canvas"));
     await tile.click();
+    await expect(page).toHaveURL(viewLink(d.view));
     await ready(page.locator("canvas"));
     const raw = new URL(page.url()).searchParams.get("view")!;
     expect(deserialize(raw)).toEqual(d.view);
