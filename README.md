@@ -6,51 +6,112 @@
 ![TypeScript 5.9](https://img.shields.io/badge/TypeScript-5.9-3178C6?logo=typescript&logoColor=white)
 [![Next.js CI](https://github.com/BasuGM/Fractal-Mandelbrot/actions/workflows/nextjs.yml/badge.svg?branch=main&event=push)](https://github.com/BasuGM/Fractal-Mandelbrot/actions/workflows/nextjs.yml)
 
-**Infinity, beautifully explored.** A browser-local Mandelbrot atlas built with Next.js App Router, TypeScript and WebGL 2. Play a continuous inward zoom in Studio or from any of the gallery’s three saved views.
+**Infinity, beautifully explored.** A Mandelbrot atlas that runs in your browser.
 
-## Run locally
+![An icy blue and copper spiral on the Mandelbrot boundary](public/art/hero.png)
 
-Use Node.js 22.18 or later on the Node 22 LTS line and npm. Fonts and fallback images ship with the project. Rendering uses the browser's GPU.
+- **Continuous zoom.** Descend through fractal detail and pause or resume at any point.
+- **Three gallery destinations.** Explore the Mandelbrot overview, Seahorse Valley, and Miniature Mandelbrot from their saved framing and palettes.
+- **Adaptive WebGL 2 rendering.** The renderer adjusts resolution and iteration depth as the GPU workload changes.
+
+## Quick start
+
+Use npm and Node.js 22.18 or later on the Node 22 LTS line.
 
 ```sh
 npm ci
 npm run dev
 ```
 
-Open [the local app](http://localhost:3000) and select **Explore the infinite**. Studio opens on fractal detail. Select **Play continuous zoom** or press Space while the canvas has focus. Use Pause to hold the view and Resume to continue from the same point. Switching tabs suspends playback. The pulse button opens rendering diagnostics.
+Open the app and select **Explore the infinite**. Choose **Play continuous zoom** or press Space with the canvas focused. Select a chart in the gallery to start from its saved view. The pulse button opens rendering diagnostics. [Open Fractal locally](http://localhost:3000)
 
-Each destination in `/gallery` opens at its saved framing and palette with the same Play, Pause, and Resume control. Playback descends from there into a repeating region within that chart. Other valid version 1 shared views support drag to pan, scroll or pinch to zoom, and R to restore the saved camera.
+Other valid shared views support drag to pan, scroll or pinch to zoom, and R to restore the saved camera.
 
-## Project plan
+## Calculations
 
-| Status  | Milestone                          | Deliverable                                                                                                                                                                 |
-| ------- | ---------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Shipped | Foundation and Mandelbrot renderer | Responsive landing page, Studio and gallery, WebGL 2 rendering, adaptive quality, rendering diagnostics, versioned links, and CI.                                           |
-| Shipped | Continuous zoom                    | Forward-only playback in Studio and all three gallery views, with Pause and Resume, matched transitions, and hidden-tab suspension.                                         |
-| Next    | Apple Silicon verification         | Measure sustained playback and rendering cadence in native Safari and Chrome on the 8 GB M1 MacBook Air. Check idle draws and memory stability across repeated transitions. |
-| Planned | Studio tools and Julia sets        | Add a mathematical inspector, editable palettes, and a Julia explorer with a configurable complex constant.                                                                 |
-| Planned | Save and share discoveries         | Save collections locally in IndexedDB and add configuration import and export while preserving version 1 links.                                                             |
-| Planned | Deep zoom and image export         | Extend precision beyond curated regions with worker-based reference calculations. Add native-resolution, tiled 4K and 8K image export with progress and cancellation.       |
-| Planned | Learning and accessibility         | Add interactive orbit and complex-plane demonstrations. Validate keyboard navigation and reduced-motion behavior across Studio and the gallery.                             |
+The Mandelbrot set starts with a simple question for each pixel. Does the orbit of its complex number `c` escape? For `c = 1`, the orbit is `0 → 1 → 2 → 5`. Its squared magnitude first exceeds 4 on update 3, so the renderer takes the smooth-color branch below.
 
-The rendering target remains approximately 60 FPS during ordinary exploration on the passively cooled M1 MacBook Air. Adaptive resolution and iteration limits keep interaction responsive, and paused views refine before rendering stops. [Benchmark procedures and results](docs/benchmarks.md)
+```mermaid
+flowchart TD
+    accTitle: How Fractal colors a pixel
+    accDescr: Map a canvas pixel to a complex number and iterate from zero. An orbit that escapes within the budget gets a smooth palette color. Otherwise the pixel gets the interior color.
+    pixel["Canvas pixel"] --> point["Complex number c"]
+    point --> orbit["Iterate z² + c from zero"]
+    orbit --> escape{"Escapes within the limit?"}
+    escape -->|Yes| palette["Smooth palette color"]
+    escape -->|No| interior["Interior color"]
+```
 
-## Commands
+<details>
+<summary>Camera, smooth coloring, and deep-zoom math</summary>
 
-| Command                                   | Purpose                                                                            |
-| ----------------------------------------- | ---------------------------------------------------------------------------------- |
-| `npm run dev`                             | Start the development server                                                       |
-| `npm run build`                           | Type-check and produce the optimized static routes                                 |
-| `npm start`                               | Serve the production build                                                         |
-| `npm run typecheck`                       | Run strict TypeScript validation                                                   |
-| `npm run lint`                            | Run ESLint and the React hooks checks                                              |
-| `npm run format:check` / `npm run format` | Check or apply Prettier                                                            |
-| `npm test`                                | Run deterministic math, camera and configuration tests                             |
-| `npm run test:e2e`                        | Run browser and GPU integration tests using installed Chrome and Playwright WebKit |
-| `npm run benchmark`                       | Measure an existing production server on port 3100                                 |
-| `node scripts/generate-artwork.mjs`       | Rebuild the CPU-rendered PNG fallback images from the shared presets               |
+- **Camera mapping.** One pixel spans `visible width / render width` units in the complex plane. Positive imaginary values point upward. The camera stores the center and horizontal span, and the viewport sets the visible height. The manual readout divides the overview width of `3.6` by the current span. Version 1 saves camera values as decimal strings and supports widths from 0.0005 to 12, center coordinates from −4 to 4, and iteration budgets from 8 to 2048.
+- **Smooth coloring.** Escape counts start at 1. For an orbit that escapes on update `n`, the shader uses the continuous count `n + 1 − log₂(ln |zₙ|)`. Palette frequency and offset map that value onto a cycle of equally spaced sRGB stops. An orbit that reaches the iteration limit uses the interior color.
+- **Perturbation.** At small scales, float32 can round neighboring pixels to the same coordinate. Keeping the offset `δc` separate lets the shader use a reference orbit `Zₙ` and evolve the relative orbit as `δzₙ₊₁ = 2Zₙ·δzₙ + (δzₙ)² + δc`. It checks the reconstructed orbit `Zₙ + δzₙ` for escape.
+- **Matching zoom levels.** At `c = i`, the orbit lands on a two-step cycle with multiplier `4 + 4i`. Each repeat changes scale by `√32` and rotates by 45°. Eight repeats restore the orientation at a scale ratio of 2²⁰. Studio and the Mandelbrot overview use this landmark. Seahorse Valley and Miniature Mandelbrot each use a separate reference orbit. Matching scale, orientation, and escape counts lets successive views blend through the descent.
 
-For the browser suite, install Chrome and run the following commands. Playwright starts or reuses the production server on port 3100. Screenshots of fixed views are written to `test-results/` at desktop and mobile sizes. The GPU tests require WebGL 2.
+[CPU reference](src/engine/math.ts) · [Camera transforms](src/engine/camera.ts) · [Continuous zoom calculations](src/engine/tour.ts)
+
+</details>
+
+## Rendering
+
+Each WebGL 2 draw uses one triangle that covers the canvas. Its fragment shader evaluates pixel orbits in parallel. When a repeating feature lines up at two scales, the shader briefly blends the aligned views while both move inward. The next section continues on its own once the blend ends.
+
+```mermaid
+flowchart TD
+    accTitle: Continuous playback and pause
+    accDescr: Play draws successive inward frames. Pause sharpens the frozen frame and stops drawing. Hiding the tab freezes playback until it becomes visible again.
+    play["Play or Resume"] --> frame["Draw inward frames"]
+    frame -->|Pause| refine["Sharpen paused view"]
+    refine --> idle["Idle"]
+    frame -->|Tab hidden| hidden["Freeze playback"]
+    hidden --> done["Continue when visible"]
+```
+
+- **Precision.** Ordinary views use direct float32 calculations. Gallery playback blends into perturbation as it approaches the reference orbit. Precomputed orbit values occupy shader uniforms, and playback keeps no rendered-frame history.
+- **Quality.** The scheduler adjusts resolution and iteration budget separately. Full-detail device pixel ratio is capped at 2 for Studio and 1.5 for previews.
+- **Scheduling.** Pause refines the frozen frame before drawing stops. Hidden tabs and offscreen canvases suspend draws and the playback clock. Camera updates run outside React, and active diagnostics publish about four times per second.
+
+[Fragment shaders](src/engine/shaders.ts) · [WebGL backend](src/engine/backend.ts) · [Render scheduler](src/engine/renderer.ts)
+
+## Performance on Apple M1
+
+![FPS ranges for gallery playback. Descent measured 59.8–60.0 FPS and handoffs measured 56.5–59.6 FPS. The ordinary-exploration target is 60 FPS.](docs/images/gallery-cadence.svg)
+
+Headed Chrome on an 8 GB MacBook Air M1 measured **59.8–60.0 FPS during descent** and **56.5–59.6 FPS through the first handoff** across the three gallery charts. The test used a 1280 × 800 CSS viewport at DPR 2. Native Safari playback cadence remains unmeasured. [Benchmark setup and results](docs/benchmarks.md)
+
+## Apple UI inspiration
+
+![Fractal Studio with an edge-to-edge Mandelbrot view and a translucent play and diagnostics dock](docs/images/fractal-studio.jpg)
+
+- **Full-viewport artwork.** The fractal fills the workspace, drawing on the large visual presentations of Apple product pages.
+- **Quiet typography.** A compact Geist heading gives the workspace a clear title and leaves the artwork room. Geist Mono handles coordinates in saved views.
+- **Translucent controls.** The rounded dock borrows from macOS materials and keeps playback and diagnostics together.
+
+Light, Dark, and System appearance change the interface independently of the fractal palette. Playback starts on request. Reduced motion disables CSS animations and transitions. [Design styles](src/app/globals.css)
+
+## Roadmap
+
+- **Shipped.** WebGL 2, Studio and gallery playback, adaptive quality, diagnostics, versioned links, and CI.
+- **Next.** Measure sustained playback and memory on the 8 GB MacBook Air M1 in native Safari and Chrome.
+- **Planned.**
+  - Add a mathematical inspector, editable palettes, and a Julia set explorer.
+  - Save collections in IndexedDB and support import and export while preserving version 1 links.
+  - Extend deep zoom beyond the curated landmarks with worker-based reference calculations. Add tiled 4K and 8K image export with progress and cancellation.
+  - Add interactive math demonstrations and validate keyboard navigation and reduced motion across Studio and the gallery.
+
+## Developer notes
+
+<details>
+<summary>Commands and test tolerances</summary>
+
+- `npm run dev` starts the development server. `npm run build` and `npm start` build and serve the production app.
+- `npm run typecheck`, `npm run lint`, and `npm run format:check` validate the code. `npm run format` applies formatting.
+- `npm test` runs the unit suite. `npm run test:e2e` runs browser and GPU checks in Chrome and Playwright WebKit locally.
+- `npm run benchmark` measures a production server on port 3100. `node scripts/generate-artwork.mjs` rebuilds the CPU-rendered fallback images.
+
+Install Chrome before running the local browser suite. Playwright starts or reuses the production server on port 3100 and writes screenshots to `test-results/`. The GPU tests require WebGL 2.
 
 ```sh
 npx playwright install webkit
@@ -58,59 +119,30 @@ npm run build
 npm run test:e2e
 ```
 
-## Calculations
+Camera tests use a complex-plane tolerance of 1e−12 and a round-trip screen tolerance of 1e−8 CSS pixels. GPU fixtures require exact escape counts and a smooth-count error below 0.015, including 1/256 readback quantization.
 
-### From a pixel to the Mandelbrot set
+</details>
 
-Each pixel corresponds to a complex number `c`. Fractal maps its horizontal and vertical offsets from the camera center into the complex plane at `visible width / render width` units per pixel. Positive imaginary values point upward, so browser input measured from the top of the canvas reverses its vertical direction. The viewport determines the visible height, while the camera stores the center and horizontal span. The manual magnification readout divides the overview width of `3.6` by the current span.
+<details>
+<summary>Architecture, compatibility, and recovery</summary>
 
-For each `c`, start at `z₀ = 0` and repeatedly calculate `zₙ₊₁ = zₙ² + c`. Count updates from 1 and declare escape when `|zₙ|² > 4`. For `c = 1`, the orbit goes from `0` to `1`, `2`, then `5`, so it escapes on update 3. Points still within the threshold at the iteration cap are recorded as _unescaped within budget_ and use the interior color.
+- **Interface.** `src/app/` defines the routes. Radix primitives handle menus and dialogs. Zustand manages the appearance preference and local storage preserves it.
+- **Canvas integration.** `src/components/canvas.tsx` connects the renderer to the canvas and releases resources on unmount. Benchmarks read diagnostics through `canvas.fractalDiagnostics()`. GPU fixture readback runs in tests.
+- **Shared views.** `src/config/view.ts` validates the version 1 model and `public/art/presets.json` supplies saved cameras and palettes. Gallery links carry the full configuration. Invalid links open continuous zoom with a recovery link. Julia constants are reserved in the schema for a future renderer.
+- **Graphics recovery.** Landing and gallery views use local fallback artwork during initialization, context loss, or WebGL failure. Studio reports failures and offers Retry. GPU timer samples depend on browser support and are separate from CPU submission time.
+- **Current limits.** Continuous playback uses a bounded range of scales around each view’s repeating region. Arbitrary deep zoom, saved collections, and image export are planned.
 
-Escaping points use the continuous count `n + 1 − log₂(ln |zₙ|)`. The fractional value gives nearby pixels smoothly varying colors between integer escape counts. Palette frequency and offset control where that value falls on the cycle of equally spaced sRGB stops. [CPU reference](src/engine/math.ts) · [Camera transforms](src/engine/camera.ts)
+</details>
 
-Camera numbers in saved views serialize as decimal strings with their original spelling. Manual and version 1 URL views support widths from 0.0005 to 12, center coordinates between −4 and 4, and iteration budgets from 8 to 2048.
+<details>
+<summary>GitHub Actions and Pages</summary>
 
-### Deep detail and continuous zoom
+Next.js CI runs lint, type checking, unit tests, a production build, and Chromium tests on `main` pushes and pull requests. The hosted runner uses software WebGL. The M1 benchmark uses Chrome’s hardware backend.
 
-At deep scales, adding a tiny pixel offset to a large coordinate in float32 can round neighboring pixels to the same value. Perturbation keeps the offset separate. It starts with a reference orbit `Zₙ` at a known landmark and computes the relative orbit for a pixel offset `δc` using `δzₙ₊₁ = 2Zₙ·δzₙ + (δzₙ)² + δc`. The shader checks the reconstructed orbit `Zₙ + δzₙ` for escape.
+The Pages workflow exports the site under the repository base path and deploys it through the `github-pages` environment. Set the Pages source to **GitHub Actions** before the first deployment.
 
-At `c = i`, the reference orbit lands on a two-step cycle with multiplier `4 + 4i`. Each repeat corresponds to a scale change of `√32` and a 45° rotation. Eight repeats restore the orientation at a scale ratio of 2²⁰. Studio and the Mandelbrot overview use this landmark. Seahorse Valley and Miniature Mandelbrot use their own precomputed periodic orbits. Playback uses these scale and rotation relationships to align the two views at each handoff and adjusts escape counts so their colors line up. [Continuous zoom calculations](src/engine/tour.ts)
+```sh
+FRACTAL_STATIC_EXPORT=1 NEXT_PUBLIC_BASE_PATH=/Fractal-Mandelbrot npm run build
+```
 
-The unit tests use an absolute tolerance of 1e−12 in the complex plane for repeated anchored zooms inside the navigable bounds, including moving pinch midpoints. Round-trip screen error must stay below 1e−8 CSS pixels. The browser suite compiles the production iteration kernel in a diagnostic shader and reads a single pixel per fixture. It requires exact escape counts for selected stable orbits and a smooth-count error below 0.015, including 1/256 readback quantization.
-
-## Rendering
-
-WebGL 2 draws a single triangle that covers the canvas. The fragment shader evaluates the orbit and chooses the color of each pixel in parallel on the GPU. Ordinary views use direct float32 calculations. Gallery playback starts with that same calculation and blends into perturbation as the camera gets closer to its landmark. During a handoff the shader evaluates two aligned samples and blends them while both move inward. Once the blend finishes, it samples the incoming section alone. Precomputed orbit values are uploaded once as shader uniforms. The renderer keeps no history of rendered frames and allocates no textures for playback. [Shaders](src/engine/shaders.ts) · [WebGL backend](src/engine/backend.ts)
-
-The scheduler measures frame cadence and GPU time where supported. It can lower the internal resolution and iteration budget separately during playback or interaction. Full-detail device pixel ratio is capped at 2 for Studio and 1.5 for previews. When movement stops, the current view progressively sharpens and drawing goes idle. Hidden tabs and offscreen canvases suspend drawing and freeze the playback clock. Camera updates run outside React, while diagnostics publish about four times per second during motion and immediately when playback changes state. [Render scheduler](src/engine/renderer.ts)
-
-## Apple UI inspiration
-
-Fractal takes its visual cues from Apple product pages and macOS. The landing page uses a large headline, generous spacing, and edge-to-edge fractal imagery to give the artwork room. Studio follows the same hierarchy with a full-viewport canvas and a compact floating dock that puts Play or Pause within reach.
-
-Translucent surfaces, background blur, thin borders, and rounded corners give the navigation and dock a macOS-inspired appearance. Geist Sans handles headings and controls, while Geist Mono makes coordinates easy to scan. Light, Dark, and System appearance change the interface without recoloring the fractal. Playback starts on request, and the interface disables CSS animations and transitions when reduced motion is enabled. [Design styles](src/app/globals.css)
-
-## Architecture
-
-- **Routes and presentation.** `src/app/` composes the landing, gallery and explorer. The shadcn-style button and Radix tooltip, popover and modal primitives live in `src/components/ui/`. Zustand manages the appearance preference. System appearance follows OS changes. Local storage persists the selection.
-- **Mathematics and camera.** `src/engine/math.ts` provides the CPU reference. `camera.ts` owns the coordinate transforms. `input.ts` translates captured pointer, pinch, wheel and keyboard input into camera operations.
-- **Integration.** `src/components/canvas.tsx` connects the independent engine to a DOM canvas and cleans up the renderer and input listeners on unmount. A read-only `canvas.fractalDiagnostics()` snapshot supports the benchmark. The debug GPU fixture readback exists only in the tests.
-- **Shared views.** `src/config/view.ts` defines the versioned Zod model. `public/art/presets.json` contains the verified asset cameras and palettes used by live views and the CPU fallback generator. Each gallery link carries the full URL-encoded view.
-
-## Compatibility and recovery
-
-Version 1 is the only active configuration version. The parser bounds input size and validates type, scale, center, precision, iteration budget and palette before GPU initialization. Invalid URLs open continuous zoom with a recovery link. Julia constants have a reserved schema representation and require a future rendering backend. For a future version, keep the original schema, migrate valid older data explicitly and validate the migrated result before rendering. Unknown versions produce a recoverable error.
-
-The landing and gallery retain mathematically generated fallback artwork during initialization, context loss or WebGL failure. Studio explains failures and allows retry. The WebGL timer query is optional. Diagnostics distinguish frame interval, CPU submission time and asynchronous GPU execution time. An empty GPU measurement means a valid sample is unavailable. Idle rendering has no active FPS.
-
-## Performance and limitations
-
-The baseline device is the passively cooled Apple M1 MacBook Air with 8 GB unified memory. The ordinary-exploration target is approximately 60 FPS. The benchmark records the actual GPU, effective resolution, iteration budget and frame-interval distribution, including idle and hidden-tab checks. See [benchmark procedures and results](docs/benchmarks.md).
-
-Continuous playback simulates an endless descent using a bounded range of scales around each chart’s self-similar region. Arbitrary deep-zoom destinations, collections and export are outside the current Studio feature set. Screenshot appearance can vary slightly across GPUs and display densities. Hardware acceleration and GPU timer queries depend on the browser and its settings.
-
-## GitHub Actions
-
-The Next.js CI workflow checks `main` pushes and pull requests with Node 22, runs lint, type checking and the unit suite, then builds and tests the production app in Chromium. GitHub's hosted runner uses software WebGL for compatibility checks. The M1 benchmark uses Chrome's hardware backend locally.
-
-The Pages workflow builds a static export under the repository path returned by GitHub, uploads `out/`, and deploys through the `github-pages` environment. Select **GitHub Actions** as the Pages source before the first deployment. The same static export can be generated locally with `FRACTAL_STATIC_EXPORT=1 NEXT_PUBLIC_BASE_PATH=/Fractal-Mandelbrot npm run build`.
+</details>
